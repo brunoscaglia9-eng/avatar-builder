@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Creá tu personaje — Demo de avatar por capas</title>
+  <style>
+    :root {
+      --fondo: #f6f4fb;
+      --panel: #ffffff;
+      --tinta: #1f1d2b;
+      --suave: #6b6880;
+      --linea: #e6e2f0;
+      --acento: #6c4ab6;
+      --acento-claro: #efe9fb;
+      --radio: 16px;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: var(--fondo);
+      color: var(--tinta);
+      min-height: 100vh;
+    }
+    header { text-align: center; padding: 28px 16px 8px; }
+    header h1 { font-size: clamp(1.6rem, 4vw, 2.2rem); }
+    header p { color: var(--suave); margin-top: 4px; }
+    body.embed header, body.embed footer { display: none; }
+
+    main {
+      width: min(1100px, 100%);
+      margin: 0 auto;
+      padding: 20px 16px 40px;
+      display: grid;
+      grid-template-columns: minmax(280px, 440px) 1fr;
+      gap: 28px;
+      align-items: start;
+    }
+    main > * { min-width: 0; } /* evita que las pestañas con scroll estiren la columna en celulares */
+
+    /* Vista previa */
+    .escenario { position: sticky; top: 16px; display: grid; gap: 14px; }
+    .marco {
+      background: var(--panel);
+      border-radius: 24px;
+      padding: 14px;
+      box-shadow: 0 18px 40px rgba(60, 40, 120, .12);
+    }
+    #vista { width: 100%; aspect-ratio: 1; display: block; border-radius: 14px; background: #eee; }
+    .acciones { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .btn {
+      border: 0; border-radius: 12px; padding: 13px 14px; font: inherit; font-weight: 600;
+      cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      transition: transform .12s, box-shadow .12s;
+    }
+    .btn:hover { transform: translateY(-1px); box-shadow: 0 6px 16px rgba(60, 40, 120, .15); }
+    .btn:active { transform: none; }
+    .btn-sec { background: var(--panel); color: var(--tinta); border: 1.5px solid var(--linea); }
+    .btn-pri { background: var(--acento); color: #fff; }
+    .btn-ok { background: #1f9d6a; color: #fff; grid-column: 1 / -1; }
+
+    /* Panel de opciones */
+    .panel { background: var(--panel); border-radius: 24px; padding: 18px; box-shadow: 0 18px 40px rgba(60, 40, 120, .08); }
+    .pestanas { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
+    .pestanas button {
+      flex-shrink: 0; border: 1.5px solid var(--linea); background: #fff; color: var(--suave);
+      border-radius: 999px; padding: 9px 15px; font: inherit; font-weight: 600; cursor: pointer;
+    }
+    .pestanas button[aria-selected="true"] { background: var(--acento); border-color: var(--acento); color: #fff; }
+    .seccion { margin-top: 18px; }
+    .seccion h2 { font-size: .8rem; letter-spacing: .12em; text-transform: uppercase; color: var(--suave); margin-bottom: 10px; }
+    .opciones { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 10px; }
+    .opcion {
+      border: 2px solid var(--linea); background: #fff; border-radius: 14px; padding: 6px 6px 8px;
+      cursor: pointer; font: inherit; font-size: .85rem; color: var(--tinta); display: grid; gap: 6px; justify-items: center;
+      transition: border-color .12s, transform .12s;
+    }
+    .opcion:hover:not(:disabled) { transform: translateY(-2px); }
+    .opcion[aria-pressed="true"] { border-color: var(--acento); background: var(--acento-claro); }
+    .opcion:disabled { opacity: .35; cursor: not-allowed; }
+    .opcion canvas { width: 100%; aspect-ratio: 1; border-radius: 10px; background: #f3f1f8; }
+    .colores { display: flex; flex-wrap: wrap; gap: 10px; }
+    .color {
+      width: 38px; height: 38px; border-radius: 50%; border: 3px solid #fff; cursor: pointer;
+      box-shadow: 0 0 0 1.5px var(--linea);
+    }
+    .color[aria-pressed="true"] { box-shadow: 0 0 0 3px var(--acento); }
+
+    .toast {
+      position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 140%);
+      background: var(--tinta); color: #fff; padding: 12px 18px; border-radius: 12px;
+      font-size: .92rem; transition: transform .25s; max-width: 92vw; text-align: center; z-index: 10;
+    }
+    .toast.visible { transform: translate(-50%, 0); }
+    footer { text-align: center; color: var(--suave); font-size: .8rem; padding: 0 16px 30px; }
+
+    @media (max-width: 760px) {
+      main { grid-template-columns: 1fr; gap: 16px; padding-top: 8px; }
+      .escenario { position: static; }
+      .marco { padding: 10px; max-width: 360px; margin: 0 auto; width: 100%; }
+      .acciones { max-width: 360px; margin: 0 auto; width: 100%; }
+      .opciones { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Creá tu personaje</h1>
+    <p>Elegí cada parte y mirá los cambios en tiempo real.</p>
+  </header>
+
+  <main>
+    <section class="escenario" aria-label="Vista previa">
+      <div class="marco"><canvas id="vista" width="800" height="800" role="img" aria-label="Tu personaje"></canvas></div>
+      <div class="acciones">
+        <button class="btn btn-sec" id="azar" type="button">🎲 Al azar</button>
+        <button class="btn btn-pri" id="descargar" type="button">⬇ Descargar</button>
+        <button class="btn btn-ok" id="listo" type="button">✓ Listo, usar este personaje</button>
+      </div>
+    </section>
+
+    <section class="panel" aria-label="Opciones">
+      <div class="pestanas" id="pestanas" role="tablist"></div>
+      <div id="contenido"></div>
+    </section>
+  </main>
+
+  <footer>Demo de portafolio — los gráficos son de ejemplo; en el proyecto real se usan las ilustraciones del cliente.</footer>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+  // =====================================================================
+  //  1. PALETAS Y OPCIONES
+  // =====================================================================
+  const PIELES = ["#f6d7c3", "#eac0a0", "#d39b73", "#a86e48", "#7a4a2e", "#4f3020"];
+  const PELOS = ["#1f1a17", "#5a3825", "#a0622d", "#d8b06a", "#b8452f", "#9aa0a6"];
+  const ROPAS = ["#e4572e", "#2e86ab", "#3bb273", "#f2c14e", "#6c4ab6", "#2b2d42", "#f1f1f1"];
+  const FONDOS = ["#ffe5d9", "#d8f3dc", "#cde7f0", "#e9e3ff", "#fff3b0", "#2b2d42"];
+  const ANCHO_CUERPO = { delgado: 92, medio: 108, robusto: 126 };
+
+  // Cada categoría es una pestaña. "color" agrega una paleta; "colorSi" la muestra solo en ciertos casos.
+  const CATEGORIAS = [
+    { id: "tipo", nombre: "Cuerpo", opciones: { delgado: "Delgado", medio: "Medio", robusto: "Robusto" },
+      color: { clave: "piel", nombre: "Tono de piel", paleta: PIELES } },
+    { id: "cara", nombre: "Expresión", opciones: { sonrisa: "Sonrisa", seria: "Seria", guino: "Guiño" } },
+    { id: "pelo", nombre: "Pelo", opciones: { corto: "Corto", largo: "Largo", rulos: "Rulos", rodete: "Rodete", pelado: "Sin pelo" },
+      color: { clave: "colorPelo", nombre: "Color de pelo", paleta: PELOS } },
+    { id: "ropa", nombre: "Ropa", opciones: { remera: "Remera", buzo: "Buzo", camisa: "Camisa" },
+      color: { clave: "colorRopa", nombre: "Color", paleta: ROPAS } },
+    { id: "accesorio", nombre: "Accesorios", opciones: { ninguno: "Ninguno", anteojos: "Anteojos", gorra: "Gorra", auriculares: "Auriculares", aros: "Aros" } },
+    { id: "fondo", nombre: "Fondo", opciones: { liso: "Liso", atardecer: "Atardecer", parque: "Parque", ciudad: "Ciudad" },
+      color: { clave: "colorFondo", nombre: "Color de fondo", paleta: FONDOS, colorSi: (s) => s.fondo === "liso" } },
+  ];
+
+  // Combinaciones que no quedan bien: se bloquean y se corrigen solas.
+  const REGLAS = [
+    { si: { accesorio: "gorra" }, bloquea: { pelo: ["rodete"] }, motivo: "El rodete no entra con la gorra: cambiamos a pelo corto." },
+  ];
+
+  // =====================================================================
+  //  2. CAPAS (de atrás hacia adelante)
+  //  En el proyecto real cada "src" devuelve la URL del PNG del cliente, por ejemplo:
+  //    src: (s) => `assets/pelo/${s.pelo}-${s.colorPelo}.png`
+  //  Todas las imágenes comparten el mismo lienzo, así que se alinean solas.
+  // =====================================================================
+  const CAPAS = [
+    { id: "fondo",      src: (s) => svg(dibujarFondo(s)) },
+    { id: "pelo-atras", src: (s) => svg(dibujarPeloAtras(s)) },
+    { id: "cuerpo",     src: (s) => svg(dibujarCuerpo(s)) },
+    { id: "ropa",       src: (s) => svg(dibujarRopa(s)) },
+    { id: "cara",       src: (s) => svg(dibujarCara(s)) },
+    { id: "pelo",       src: (s) => svg(dibujarPelo(s)) },
+    { id: "accesorio",  src: (s) => svg(dibujarAccesorio(s)) },
+  ];
+
+  // =====================================================================
+  //  3. GRÁFICOS DE EJEMPLO (vectoriales, lienzo de 400 x 400)
+  // =====================================================================
+  function svg(contenido) {
+    if (!contenido) return null; // capa vacía: no se dibuja
+    const doc = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="400" height="400">${contenido}</svg>`;
+    return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(doc);
+  }
+  function oscurecer(hex, f = 0.78) {
+    const n = parseInt(hex.slice(1), 16);
+    const c = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => Math.round(v * f));
+    return "#" + c.map((v) => v.toString(16).padStart(2, "0")).join("");
+  }
+
+  function dibujarFondo(s) {
+    switch (s.fondo) {
+      case "atardecer":
+        return `<defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff9a8b"/><stop offset=".55" stop-color="#ff6a88"/><stop offset="1" stop-color="#ffb199"/></linearGradient></defs>
+          <rect width="400" height="400" fill="url(#g)"/><circle cx="320" cy="300" r="60" fill="#ffd6a5" opacity=".9"/>
+          <path d="M0 330 Q120 300 220 330 T400 320 V400 H0Z" fill="#c9466b" opacity=".55"/>`;
+      case "parque":
+        return `<rect width="400" height="400" fill="#bde0fe"/><circle cx="70" cy="70" r="30" fill="#fff6bf"/>
+          <ellipse cx="90" cy="420" rx="260" ry="140" fill="#90be6d"/><ellipse cx="360" cy="430" rx="220" ry="150" fill="#80b918"/>
+          <rect x="330" y="200" width="14" height="90" fill="#7f5539"/><circle cx="337" cy="190" r="42" fill="#55a630"/>
+          <rect x="40" y="220" width="12" height="70" fill="#7f5539"/><circle cx="46" cy="210" r="32" fill="#55a630"/>`;
+      case "ciudad": {
+        let edificios = "";
+        [[10, 190, 60], [80, 140, 70], [160, 210, 55], [225, 120, 80], [315, 170, 75]].forEach(([x, y, w]) => {
+          edificios += `<rect x="${x}" y="${y}" width="${w}" height="${400 - y}" fill="#0b132b" opacity=".85"/>`;
+          for (let fy = y + 14; fy < 390; fy += 26) for (let fx = x + 10; fx < x + w - 12; fx += 18)
+            if ((fx * 7 + fy * 3) % 5 !== 0) edificios += `<rect x="${fx}" y="${fy}" width="8" height="10" fill="#ffd166" opacity=".8"/>`;
+        });
+        return `<defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a506b"/><stop offset="1" stop-color="#1c2541"/></linearGradient></defs>
+          <rect width="400" height="400" fill="url(#g)"/><circle cx="330" cy="60" r="22" fill="#f1faee" opacity=".9"/>${edificios}`;
+      }
+      default:
+        return `<rect width="400" height="400" fill="${FONDOS[s.colorFondo]}"/><circle cx="200" cy="215" r="150" fill="#fff" opacity=".35"/>`;
+    }
+  }
+
+  function dibujarCuerpo(s) {
+    const piel = PIELES[s.piel], w = ANCHO_CUERPO[s.tipo];
+    return `<g fill="${piel}">
+        <path d="M${200 - w + 4} 400 L${200 - w + 4} 330 C${200 - w + 4} 288 ${200 - w + 28} 270 200 262 C${200 + w - 28} 270 ${200 + w - 4} 288 ${200 + w - 4} 330 L${200 + w - 4} 400Z"/>
+        <rect x="178" y="200" width="44" height="66" rx="18"/>
+        <ellipse cx="138" cy="160" rx="12" ry="18"/><ellipse cx="262" cy="160" rx="12" ry="18"/>
+        <ellipse cx="200" cy="150" rx="62" ry="72"/>
+      </g>
+      <rect x="178" y="222" width="44" height="16" fill="#000" opacity=".1"/>`;
+  }
+
+  function dibujarRopa(s) {
+    const c = ROPAS[s.colorRopa], o = oscurecer(c), w = ANCHO_CUERPO[s.tipo];
+    const torso = `<path d="M${200 - w} 400 L${200 - w} 330 C${200 - w} 285 ${200 - w + 25} 268 176 260 Q200 282 224 260 C${200 + w - 25} 268 ${200 + w} 285 ${200 + w} 330 L${200 + w} 400Z" fill="${c}"/>`;
+    const costuras = `<path d="M${200 - w + 20} 296 q8 34 0 70 M${200 + w - 20} 296 q-8 34 0 70" stroke="#000" stroke-opacity=".12" stroke-width="3" fill="none"/>`;
+    if (s.ropa === "buzo") {
+      return torso + costuras +
+        `<path d="M168 258 Q200 304 232 258" stroke="${o}" stroke-width="16" fill="none" stroke-linecap="round"/>
+         <path d="M190 282 L187 322 M210 282 L213 322" stroke="#fff" stroke-opacity=".85" stroke-width="3" stroke-linecap="round"/>
+         <rect x="160" y="345" width="80" height="40" rx="12" fill="${o}"/>`;
+    }
+    if (s.ropa === "camisa") {
+      return torso + costuras +
+        `<path d="M176 260 L200 292 L186 302 L166 268Z M224 260 L200 292 L214 302 L234 268Z" fill="#fafafa" stroke="#000" stroke-opacity=".1"/>
+         <path d="M200 292 V400" stroke="#000" stroke-opacity=".15" stroke-width="2"/>
+         ${[312, 338, 364, 390].map((y) => `<circle cx="205" cy="${y}" r="3.5" fill="#000" opacity=".3"/>`).join("")}`;
+    }
+    return torso + costuras + `<path d="M176 260 Q200 282 224 260" stroke="${o}" stroke-width="5" fill="none"/>`;
+  }
+
+  function dibujarCara(s) {
+    const cejas = s.pelo === "pelado" ? oscurecer(PIELES[s.piel], .55) : oscurecer(PELOS[s.colorPelo], .85);
+    const ojoIzq = s.cara === "guino"
+      ? `<path d="M171 156 Q178 150 185 156" stroke="#2b2118" stroke-width="4" fill="none" stroke-linecap="round"/>`
+      : `<ellipse cx="178" cy="155" rx="6" ry="7.5" fill="#2b2118"/><circle cx="180" cy="152.5" r="2" fill="#fff"/>`;
+    const boca = {
+      sonrisa: `<path d="M182 188 Q200 206 218 188" stroke="#7a2e2e" stroke-width="4" fill="none" stroke-linecap="round"/>`,
+      seria: `<path d="M186 193 L214 193" stroke="#7a2e2e" stroke-width="4" stroke-linecap="round"/>`,
+      guino: `<path d="M184 189 Q204 202 220 186" stroke="#7a2e2e" stroke-width="4" fill="none" stroke-linecap="round"/>`,
+    }[s.cara];
+    return `<path d="M166 136 Q178 129 190 135 M210 135 Q222 129 234 136" stroke="${cejas}" stroke-width="5" fill="none" stroke-linecap="round"/>
+      ${ojoIzq}<ellipse cx="222" cy="155" rx="6" ry="7.5" fill="#2b2118"/><circle cx="224" cy="152.5" r="2" fill="#fff"/>
+      <path d="M200 160 Q194 174 201 177" stroke="#000" stroke-opacity=".18" stroke-width="3" fill="none" stroke-linecap="round"/>
+      <circle cx="164" cy="178" r="10" fill="#ff6b6b" opacity=".18"/><circle cx="236" cy="178" r="10" fill="#ff6b6b" opacity=".18"/>
+      ${boca}`;
+  }
+
+  function dibujarPeloAtras(s) {
+    if (s.pelo !== "largo") return null;
+    return `<path d="M130 160 C120 90 166 62 202 62 C244 62 282 92 270 160 C276 220 284 270 292 330 Q200 350 108 330 C116 270 124 220 130 160Z" fill="${oscurecer(PELOS[s.colorPelo], .9)}"/>`;
+  }
+
+  function dibujarPelo(s) {
+    const c = PELOS[s.colorPelo], brillo = `stroke="#fff" stroke-opacity=".18" stroke-width="4" fill="none" stroke-linecap="round"`;
+    switch (s.pelo) {
+      case "corto":
+        return `<path d="M136 158 C128 92 168 70 202 70 C240 70 274 96 264 158 C258 128 246 112 226 108 C206 122 170 118 156 112 C146 122 140 138 136 158Z" fill="${c}"/>
+          <path d="M170 86 Q200 76 232 88" ${brillo}/>`;
+      case "largo":
+        return `<path d="M136 172 C126 92 168 66 202 66 C242 66 276 96 264 172 C260 132 248 112 230 104 C214 120 186 124 166 116 C150 126 140 146 136 172Z" fill="${c}"/>
+          <path d="M170 82 Q200 72 234 84" ${brillo}/>`;
+      case "rulos": {
+        let rulos = `<ellipse cx="200" cy="106" rx="64" ry="40" fill="${c}"/>`;
+        for (let a = 190; a <= 350; a += 20) {
+          const r = (a * Math.PI) / 180;
+          rulos += `<circle cx="${(200 + 72 * Math.cos(r)).toFixed(1)}" cy="${(132 + 62 * Math.sin(r)).toFixed(1)}" r="22" fill="${c}"/>`;
+        }
+        return rulos + `<path d="M176 84 Q200 76 222 84" ${brillo}/>`;
+      }
+      case "rodete":
+        return `<circle cx="200" cy="62" r="28" fill="${c}"/><path d="M180 82 Q200 92 220 82" stroke="${oscurecer(c, .7)}" stroke-width="6" fill="none"/>
+          <path d="M140 150 C136 96 170 76 200 76 C232 76 266 96 260 150 C252 118 232 100 200 100 C168 100 148 118 140 150Z" fill="${c}"/>
+          <path d="M184 52 Q200 44 214 52" ${brillo}/>`;
+      default:
+        return null; // sin pelo
+    }
+  }
+
+  function dibujarAccesorio(s) {
+    switch (s.accesorio) {
+      case "anteojos":
+        return `<g stroke="#1d1d1f" stroke-width="5" fill="#aad2ff" fill-opacity=".25">
+            <rect x="156" y="140" width="42" height="32" rx="12"/><rect x="202" y="140" width="42" height="32" rx="12"/></g>
+          <path d="M198 154 L202 154 M156 152 L140 149 M244 152 L260 149" stroke="#1d1d1f" stroke-width="5" stroke-linecap="round"/>`;
+      case "gorra": {
+        const c = ROPAS[s.colorRopa];
+        return `<path d="M132 132 C132 70 268 70 268 132Z" fill="${c}"/><circle cx="200" cy="80" r="6" fill="${oscurecer(c)}"/>
+          <path d="M200 80 V132" stroke="#000" stroke-opacity=".12" stroke-width="3"/>
+          <ellipse cx="200" cy="134" rx="78" ry="13" fill="${oscurecer(c, .7)}"/>`;
+      }
+      case "auriculares":
+        return `<path d="M132 150 C130 58 270 58 268 150" stroke="#2b2d42" stroke-width="10" fill="none" stroke-linecap="round"/>
+          <rect x="120" y="136" width="24" height="46" rx="11" fill="#2b2d42"/><rect x="256" y="136" width="24" height="46" rx="11" fill="#2b2d42"/>
+          <rect x="125" y="146" width="8" height="26" rx="4" fill="#ef476f"/><rect x="267" y="146" width="8" height="26" rx="4" fill="#ef476f"/>`;
+      case "aros":
+        return `<circle cx="138" cy="184" r="7" stroke="#e9b949" stroke-width="3.5" fill="none"/><circle cx="262" cy="184" r="7" stroke="#e9b949" stroke-width="3.5" fill="none"/>`;
+      default:
+        return null;
+    }
+  }
+
+  // =====================================================================
+  //  4. MOTOR: carga las capas como imágenes y las superpone en un canvas
+  // =====================================================================
+  const cacheImagenes = new Map();
+  function cargarImagen(url) {
+    if (!cacheImagenes.has(url)) {
+      cacheImagenes.set(url, new Promise((ok, mal) => {
+        const img = new Image();
+        img.onload = () => ok(img);
+        img.onerror = () => mal(new Error("No se pudo cargar una capa: " + url.slice(0, 60)));
+        img.src = url;
+      }));
+    }
+    return cacheImagenes.get(url);
+  }
+
+  async function dibujar(canvas, sel) {
+    const turno = (canvas._turno = (canvas._turno || 0) + 1);
+    const urls = CAPAS.map((c) => c.src(sel)).filter(Boolean);
+    const imagenes = await Promise.all(urls.map(cargarImagen)); // primero se cargan todas: sin parpadeos
+    if (turno !== canvas._turno) return; // llegó un cambio más nuevo mientras cargaba
+    const ctx = canvas.getContext("2d");
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    for (const img of imagenes) ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  }
+
+  // =====================================================================
+  //  5. ESTADO, REGLAS E INTERFAZ
+  // =====================================================================
+  const sel = { tipo: "medio", piel: 1, cara: "sonrisa", pelo: "largo", colorPelo: 1, ropa: "buzo", colorRopa: 4, accesorio: "ninguno", fondo: "atardecer", colorFondo: 3 };
+  let pestanaActiva = "tipo";
+
+  function bloqueada(s, categoria, opcion) {
+    return REGLAS.some((r) => Object.entries(r.si).every(([k, v]) => s[k] === v) && (r.bloquea[categoria] || []).includes(opcion));
+  }
+  function aplicarReglas(s) {
+    for (const r of REGLAS) {
+      if (!Object.entries(r.si).every(([k, v]) => s[k] === v)) continue;
+      for (const [cat, prohibidas] of Object.entries(r.bloquea)) {
+        if (prohibidas.includes(s[cat])) {
+          s[cat] = Object.keys(CATEGORIAS.find((c) => c.id === cat).opciones).find((o) => !prohibidas.includes(o));
+          avisar(r.motivo);
+        }
+      }
+    }
+  }
+
+  const vista = document.getElementById("vista");
+  const pestanas = document.getElementById("pestanas");
+  const contenido = document.getElementById("contenido");
+
+  function elegir(clave, valor) {
+    sel[clave] = valor;
+    aplicarReglas(sel);
+    dibujar(vista, sel);
+    pintarPanel();
+  }
+
+  function pintarPestanas() {
+    pestanas.innerHTML = "";
+    for (const cat of CATEGORIAS) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.setAttribute("role", "tab");
+      b.textContent = cat.nombre;
+      b.setAttribute("aria-selected", String(cat.id === pestanaActiva));
+      b.onclick = () => { pestanaActiva = cat.id; pintarPestanas(); pintarPanel(); };
+      pestanas.appendChild(b);
+    }
+  }
+
+  function pintarPanel() {
+    const cat = CATEGORIAS.find((c) => c.id === pestanaActiva);
+    contenido.innerHTML = "";
+
+    const sec = document.createElement("div");
+    sec.className = "seccion";
+    sec.innerHTML = `<h2>${cat.nombre}</h2>`;
+    const grilla = document.createElement("div");
+    grilla.className = "opciones";
+    for (const [valor, nombre] of Object.entries(cat.opciones)) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "opcion";
+      b.setAttribute("aria-pressed", String(sel[cat.id] === valor));
+      b.disabled = bloqueada(sel, cat.id, valor);
+      if (b.disabled) b.title = "No combina con lo que elegiste";
+      const mini = document.createElement("canvas");
+      mini.width = mini.height = 160;
+      b.append(mini, nombre);
+      b.onclick = () => elegir(cat.id, valor);
+      grilla.appendChild(b);
+      dibujar(mini, { ...sel, [cat.id]: valor }); // miniatura con tu personaje actual + esta opción
+    }
+    sec.appendChild(grilla);
+    contenido.appendChild(sec);
+
+    if (cat.color && (!cat.color.colorSi || cat.color.colorSi(sel))) {
+      const secColor = document.createElement("div");
+      secColor.className = "seccion";
+      secColor.innerHTML = `<h2>${cat.color.nombre}</h2>`;
+      const fila = document.createElement("div");
+      fila.className = "colores";
+      cat.color.paleta.forEach((hex, i) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "color";
+        b.style.background = hex;
+        b.setAttribute("aria-label", `${cat.color.nombre} ${i + 1}`);
+        b.setAttribute("aria-pressed", String(sel[cat.color.clave] === i));
+        b.onclick = () => elegir(cat.color.clave, i);
+        fila.appendChild(b);
+      });
+      secColor.appendChild(fila);
+      contenido.appendChild(secColor);
+    }
+  }
+
+  let temporizador;
+  function avisar(texto) {
+    const t = document.getElementById("toast");
+    t.textContent = texto;
+    t.classList.add("visible");
+    clearTimeout(temporizador);
+    temporizador = setTimeout(() => t.classList.remove("visible"), 2600);
+  }
+
+  // ---------- Acciones ----------
+  const azar = (n) => Math.floor(Math.random() * n);
+  document.getElementById("azar").onclick = () => {
+    for (const cat of CATEGORIAS) {
+      const ops = Object.keys(cat.opciones);
+      sel[cat.id] = ops[azar(ops.length)];
+      if (cat.color) sel[cat.color.clave] = azar(cat.color.paleta.length);
+    }
+    aplicarReglas(sel);
+    dibujar(vista, sel);
+    pintarPanel();
+  };
+
+  async function exportarPNG(tamano = 1024) {
+    const lienzo = document.createElement("canvas");
+    lienzo.width = lienzo.height = tamano;
+    await dibujar(lienzo, sel);
+    return lienzo;
+  }
+
+  document.getElementById("descargar").onclick = async () => {
+    try {
+      const lienzo = await exportarPNG(1024);
+      const blob = await new Promise((ok) => lienzo.toBlob(ok, "image/png"));
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "mi-personaje.png";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      avisar("¡Listo! Se descargó tu personaje en alta calidad.");
+    } catch (e) {
+      avisar("No se pudo generar la imagen en este navegador.");
+      console.error(e);
+    }
+  };
+
+  // ---------- Integración con un cuestionario ----------
+  // Dentro de un iframe (?embed=1) se ocultan títulos y, al tocar "Listo", se le avisa a la página contenedora:
+  //   window.addEventListener("message", (e) => { if (e.data?.tipo === "avatar:completo") { e.data.seleccion; e.data.imagen; } });
+  // ?origen=https://tu-cuestionario.com limita a quién se le manda el resultado.
+  const params = new URLSearchParams(location.search);
+  if (params.get("embed") === "1") document.body.classList.add("embed");
+  const ORIGEN_DESTINO = params.get("origen") || "*";
+
+  document.getElementById("listo").onclick = async () => {
+    const lienzo = await exportarPNG(512);
+    const resultado = { tipo: "avatar:completo", seleccion: { ...sel }, imagen: lienzo.toDataURL("image/png") };
+    window.dispatchEvent(new CustomEvent("avatar:completo", { detail: resultado }));
+    if (window.parent !== window) {
+      window.parent.postMessage(resultado, ORIGEN_DESTINO);
+      avisar("¡Personaje guardado! Podés seguir con el cuestionario.");
+    } else {
+      avisar("¡Personaje listo! Dentro del cuestionario se guarda automáticamente.");
+    }
+  };
+
+  // ---------- Inicio ----------
+  pintarPestanas();
+  pintarPanel();
+  dibujar(vista, sel);
+  </script>
+</body>
+</html>
